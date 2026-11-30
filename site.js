@@ -11,7 +11,7 @@ const SITE = {
   github: "https://github.com/kklugewicz",
   resume: "assets/Klugewicz_Resume.pdf",
   projects: [
-    { slug: "ecog-decoder",      title: "Edge ECoG Finger Decoder",     note: "Neural decoding research" },
+    { slug: "ecog-decoder",      title: "27 kB ECoG Finger Decoder",      note: "Neural decoding research" },
     { slug: "eeg-headband",      title: "Portable EEG Headband",        note: "BCI hardware · junior design" },
     { slug: "battery-cycler",    title: "Lithium Battery Cycler",       note: "Power electronics · capstone" },
     { slug: "dual-band-antenna", title: "Dual-Band Patch Antenna",      note: "RF · 2.45 / 5 GHz" },
