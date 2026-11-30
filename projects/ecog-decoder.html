@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f3ecdd">
-  <title>Edge ECoG Finger-Flexion Decoder · Kyle Klugewicz</title>
-  <meta name="description" content="A causal, quantized decoder that reads finger movement from brain signals and runs in real time on a low-cost ARM board.">
+  <title>A 27 kB Causal ECoG Finger-Flexion Decoder · Kyle Klugewicz</title>
+  <meta name="description" content="A 25,369-parameter causal network that decodes finger flexion from ECoG in real time on an STM32 microcontroller, in 26.6 kB of INT8 weights.">
   <link rel="icon" href="../assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,47 +19,166 @@
     <div class="row">
       <p class="crumbs"><a href="../index.html">Home</a><span>/</span><a href="../index.html#projects">Projects</a></p>
       <p class="eyebrow">Research · Neural Decoding</p>
-      <h1>Edge ECoG Finger-Flexion Decoder</h1>
-      <p class="subtitle">A causal, quantized decoder that reads finger movement from brain signals and runs in real time on a low-cost ARM board.</p>
-      <ul class="facts"><li><strong>Role</strong>Lead Student Researcher</li><li><strong>When</strong>Apr 2026 – Present</li><li><strong>Where</strong>UT Arlington</li><li><strong>Status</strong>Manuscript in prep · IEEE EMBC / NER</li></ul>
+      <h1>A 27&nbsp;kB Causal Network for Real-Time ECoG Finger-Flexion Decoding on a Microcontroller</h1>
+      <p class="subtitle">A strictly causal network with 25,369 parameters, quantized to INT8, that decodes finger movement from brain signals in real time on an STM32 microcontroller.</p>
+      <ul class="facts"><li><strong>Role</strong>Lead Student Researcher · sole author</li><li><strong>When</strong>Apr 2026 – Present</li><li><strong>Where</strong>UT Arlington</li><li><strong>Hardware</strong>STM32H753 · Cortex-M7</li></ul>
     </div>
   </header>
 
   <section>
     <div class="row detail-body">
       <article class="prose">
-        <ul class="metrics"><li><span class="num">0.53</span><span class="lbl">Mean decoding correlation (FP32), up from 0.41</span></li><li><span class="num">0.51</span><span class="lbl">Correlation after INT8 quantization</span></li><li><span class="num">12.6k</span><span class="lbl">Parameters: the smallest deep decoder on this benchmark</span></li><li><span class="num"><35 ms</span><span class="lbl">End-to-end streaming latency, zero deadline misses</span></li></ul>
+        <ul class="metrics">
+          <li><span class="num">0.536</span><span class="lbl">Mean Pearson r on the board, under the official competition criterion</span></li>
+          <li><span class="num">26.6 kB</span><span class="lbl">INT8 weights: 1/34 the size of the only other embedded ds4 decoder</span></li>
+          <li><span class="num">93.5 ms</span><span class="lbl">Slowest label batch in real-time replay, under a 100 ms deadline</span></li>
+          <li><span class="num">0 / 6,000</span><span class="lbl">Label batches that missed the deadline</span></li>
+          <li><span class="num">&lt;15%</span><span class="lbl">CPU load on the microcontroller during replay</span></li>
+          <li><span class="num">25,369</span><span class="lbl">Network parameters</span></li>
+        </ul>
+
         <h2>Overview</h2>
-<p class="lead">Most published ECoG decoders are only ever tested offline, with filters that can see into the
-future and models too large for an implant-class processor. I wanted to know how well you can decode
-finger movement when the decoder has to be <em>causal</em>, <em>tiny</em>, and actually running on hardware.</p>
-<p>I designed and built the full pipeline myself: preprocessing, model, evaluation protocol, training, scoring,
-and export. The model is <strong>ECoGFlexNet</strong>, a ~12,600-parameter temporal convolutional network with
-channel attention. I trained it on all three subjects of BCI Competition IV Dataset 4 and deployed it to a
-Radxa Zero 3W single-board computer.</p>
-
-<h2>Getting the evaluation right</h2>
+<p class="lead">Decoding finger movement from electrocorticography (ECoG) is a standard benchmark for continuous
+neural decoding, but most of the accurate networks on it are non-causal, high-latency and megabytes in size:
+the opposite of what a fully implantable brain-computer interface needs. I wanted a decoder that could run
+on a microcontroller without giving up accuracy.</p>
+<p>I set four goals before designing the decoder, and it met all four:</p>
 <ul>
-  <li>Rebuilt the training and evaluation pipeline to remove data leakage and match the official competition test splits. That fix alone lifted mean correlation from <strong>0.41 to 0.53</strong>.</li>
-  <li>Found and corrected four subtle causality defects in the redesign: group delay from causal target smoothing, a look-ahead leak inside the attention block, train and test segments filtered independently, and a staircase artifact from 20 Hz emission.</li>
-  <li>Rejected "best seed" reporting as test-set selection, which would have inflated results by about 0.021. I report a three-seed ensemble as a separate row instead.</li>
+  <li><strong>Under 100 kB.</strong> The INT8 weights take 26.6 kB.</li>
+  <li><strong>Strictly causal.</strong> Every filter and every layer uses only past and present samples.</li>
+  <li><strong>Under 100 ms latency.</strong> Every label batch was out within 93.5 ms on the board.</li>
+  <li><strong>Accuracy comparable to the competition winner.</strong> A mean r of 0.536 on the board, above the BCI Competition IV winner (0.48) on every subject.</li>
+</ul>
+<p>The model was tested on BCI Competition IV dataset 4 (ds4). The only other causal ds4 decoder I know of that
+runs on embedded hardware is a 903 kB random forest with a mean r of 0.535. My 26.6 kB decoder matches it at
+1/34 of the size, and gives a label every 10 ms instead of every 100 ms.</p>
+
+<h2>Data and scoring</h2>
+<p>ds4 holds recordings from three subjects with 62, 48 and 64 subdural electrodes sampled at 1 kHz, with
+finger flexion recorded by a data glove. The public data are anonymized. I trained on the first 400 s of each
+recording and tested on the last 200 s, and implemented the official competition criterion as documented:
+the 100 Hz output is held for 10 ms and correlated with the raw 1 kHz glove trace, averaged over fingers
+1, 2, 3 and 5 and over subjects. Results are means over five training seeds.</p>
+
+<h2>Causal filter chain</h2>
+<figure class="fig">
+  <a class="zoom" href="../assets/img/ecog-fig1.png"><img src="../assets/img/ecog-fig1.png" alt="Filter chain: 1000 Hz ECoG, notch filters at 60, 120, 180 and 240 Hz, median common-average reference, then a 12 Hz LMP low-pass and six band-passes (mu, beta, low gamma, three high gamma bands) that are rectified and low-passed at 20 Hz, then decimated to 100 Hz, log-compressed and running z-scored before the decoder" loading="lazy"></a>
+  <figcaption>Causal filter chain from raw ECoG to the decoder input. Band-pass and low-pass filters are 4th-order Butterworth.</figcaption>
+</figure>
+<ul>
+  <li><strong>Clean-up.</strong> Notch filters at 60 Hz and its harmonics at 120, 180 and 240 Hz remove power-line noise. Each channel is then re-referenced to the electrodes' median, so a single noisy electrode can't contaminate the rest.</li>
+  <li><strong>Seven features per electrode.</strong> The local motor potential (LMP, a 12 Hz low-pass, kept signed) plus envelopes of six bands: mu (8–13 Hz), beta (13–30 Hz), low gamma (33–57 Hz) and three high gamma sub-bands (65–100, 105–145 and 155–195 Hz). Giving the network the bands directly means it doesn't have to learn its own frequency filters.</li>
+  <li><strong>Faster envelopes.</strong> I low-passed the envelopes at 20 Hz instead of the usual 5 Hz. A 5 Hz filter delays the signal by 83 ms; the 20 Hz filter delays it by only 21 ms.</li>
+  <li><strong>Normalization.</strong> The envelopes are log-compressed, decimated to 100 Hz and normalized with a running z-score that uses past samples only.</li>
 </ul>
 
-<h2>Deploying to the edge</h2>
+<h2>The decoder</h2>
+<figure class="fig">
+  <a class="zoom" href="../assets/img/ecog-fig2.png"><img src="../assets/img/ecog-fig2.png" alt="Decoder: band envelopes (7 bands × N electrodes) into a per-subject spatial stem (56 channels), then a shared trunk of a 1×1 mix (48 channels), causal gate, six-block causal TCN with dilations 1 to 32, and a skip sum, then a head (48 to 32 to 5) and a learned 32-tap output FIR per finger" loading="lazy"></a>
+  <figcaption>Per-subject spatial stem (violet), shared causal trunk pretrained on all three subjects (blue), head and learned output FIR. Receptive field: 284 samples (2.84 s).</figcaption>
+</figure>
 <ul>
-  <li>Quantized to 8-bit integers and exported through <strong>ExecuTorch / XNNPACK</strong> to an RK3566 (aarch64) board. Correlation held at <strong>0.51</strong>.</li>
-  <li>Built an on-device latency harness with four modes (verify, burst, paced, soak). Model median latency is <strong>5.0 ms</strong> at about 29.5 MMAC/s.</li>
-  <li>Verified that preprocessing is <strong>bit-identical in batch and streaming modes</strong>. This is the only work on record for this benchmark that pairs that guarantee with measured deadline-miss statistics.</li>
-  <li>Brought the board up from scratch: flashed Ubuntu, built ExecuTorch for aarch64, resolved a PyTorch ABI mismatch, and traced an SD-card boot failure to the power supply.</li>
+  <li><strong>Spatial stem.</strong> A grouped 1×1 convolution learns eight electrode weightings for each of the seven bands, giving 56 channels. It is the only per-subject part of the model, since its input size depends on the electrode count.</li>
+  <li><strong>Mix and causal gate.</strong> A 1×1 convolution mixes the 56 channels into 48 (batch norm, ReLU). A two-layer gate, similar to a squeeze-and-excitation block, squeezes 48 channels to 12 and back to 48 with a sigmoid, weighting channels using only the current sample so the system stays causal.</li>
+  <li><strong>Dilated causal TCN.</strong> Six blocks of depthwise and pointwise convolutions, kernel 5, with dilations of 1, 2, 4, 8, 16 and 32 and padding on the left only. Together they give a 2.84 s receptive field, enough to see a full flexion cycle. A skip sum adds all six block outputs so every time scale reaches the head.</li>
+  <li><strong>Head and output FIR.</strong> Two 1×1 layers reduce 48 channels to 32 and then to five finger outputs, and a learned 32-tap FIR per finger smooths the output. The decoder emits five values every 10 ms.</li>
 </ul>
+<div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Part</th><th>Parameters</th><th>MACs per label</th></tr></thead>
+    <tbody>
+      <tr><td>Spatial stem (8 filters × 7 bands)</td><td>3,640</td><td>3,472</td></tr>
+      <tr><td>1×1 mix (56 → 48)</td><td>2,784</td><td>2,688</td></tr>
+      <tr><td>Causal gate (48 → 12 → 48)</td><td>1,212</td><td>1,152</td></tr>
+      <tr><td>Six TCN blocks (2,640 each)</td><td>15,840</td><td>15,264</td></tr>
+      <tr><td>Head (48 → 32 → 5)</td><td>1,733</td><td>1,696</td></tr>
+      <tr><td>Output FIR (32 taps × 5 fingers)</td><td>160</td><td>160</td></tr>
+      <tr><td>Total</td><td><strong>25,369</strong></td><td><strong>24,432</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+<p class="note" style="font-size:14px;color:var(--ink-3);margin-top:-18px">Subject 1 (62 electrodes). Counts are for the network only and do not include the filter bank.</p>
+
+<h2>Training</h2>
+<ul>
+  <li><strong>Two stages.</strong> The model is pretrained on all three subjects for 60 epochs at a learning rate of 0.003, then fine-tuned per subject for 160 more epochs at 0.001. During fine-tuning it is validated every 5 epochs on a held-out 20% of each training recording, and the best epoch is kept.</li>
+  <li><strong>Setup.</strong> 6-second windows, 24 windows per batch, AdamW, five seeds.</li>
+  <li><strong>Loss.</strong> A mix of correlation and mean-squared error that balances movement shape against gross accuracy: <em>L</em> = 0.75(1 − <em>r</em>) + 0.25·MSE.</li>
+</ul>
+
+<h2>Quantization and deployment</h2>
+<ul>
+  <li><strong>INT8 without retraining.</strong> Each trained model was exported to ONNX and post-training quantized from FP32 to INT8 with ONNX Runtime, calibrated on 25 batches of training data. That shrank it from 101 kB to 26.6 kB, and it stayed within 0.003 of FP32 on every seed of subjects 1 and 2.</li>
+  <li><strong>Onto the microcontroller.</strong> The quantized models were converted to C with ST Edge AI Core 2.2.0 and run with their filters on an STM32H753: a low-cost 400 MHz Cortex-M7 with 2 MB of flash and 1 MB of RAM. The network needs about 24,000 MACs per output, or about 2.4 million MACs per second at 100 Hz.</li>
+  <li><strong>Streaming inference.</strong> The network keeps its recent inputs between calls, so each call only computes the new outputs.</li>
+  <li><strong>Real-time replay.</strong> Each subject's 200 s test recording was loaded into the board's RAM and replayed in real time: a 100 Hz timer handed the filters one 10-sample block every 10 ms, as an ADC would. After every tenth block the network runs once and copies out 10 labels. All 15 models were run on the board and scored with the same code as on the host.</li>
+  <li><strong>Portable.</strong> The model also exports through ExecuTorch with the XNNPACK backend (66.8 kB) and ran with the same accuracy on a Radxa ZERO 3.</li>
+</ul>
+
+<h2>Results</h2>
+<h3>Accuracy and memory</h3>
+<p>The INT8 decoder reached a mean r of <strong>0.536</strong> on the board, and the FP32 model 0.533 on the host.
+Both beat the competition winner on every subject, and so did every INT8 seed. Averaging the board predictions
+of the five seeds raised r to <strong>0.595</strong> in 133 kB.</p>
+<div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Decoder</th><th>Causal</th><th>Device</th><th>Memory</th><th>S1</th><th>S2</th><th>S3</th><th>Mean r</th></tr></thead>
+    <tbody>
+      <tr><td>This work, INT8 on board</td><td>yes</td><td>MCU</td><td>26.6&nbsp;kB</td><td>0.510</td><td>0.451</td><td>0.647</td><td><strong>0.536</strong></td></tr>
+      <tr><td>This work, FP32 on host</td><td>yes</td><td>–</td><td>101 kB</td><td>0.511</td><td>0.451</td><td>0.636</td><td>0.533</td></tr>
+      <tr><td>This work, 5-seed ensemble</td><td>yes</td><td>MCU*</td><td>133 kB</td><td>0.588</td><td>0.505</td><td>0.691</td><td><strong>0.595</strong></td></tr>
+      <tr><td>Lin et al. 2025, random forest</td><td>yes</td><td>MCU</td><td>903 kB</td><td>–</td><td>–</td><td>–</td><td>0.535</td></tr>
+      <tr><td>Yao et al. 2022</td><td>yes</td><td>–</td><td>n.s.</td><td>0.52</td><td>0.47</td><td>0.61</td><td>0.537</td></tr>
+      <tr><td>Liang &amp; Bougrain (competition winner)</td><td>n.s.</td><td>–</td><td>n.s.</td><td>0.45</td><td>0.39</td><td>0.59</td><td>0.48</td></tr>
+    </tbody>
+  </table>
+</div>
+<p class="note" style="font-size:14px;color:var(--ink-3);margin-top:-18px">Mine: means over five seeds under the official criterion (four fingers, 1 kHz). Others as reported. MCU: STM32H753 for this work, STM32H743 for Lin et al. *Board outputs of the five seeds averaged offline. n.s.: not stated.</p>
+<figure class="fig">
+  <a class="zoom" href="../assets/img/ecog-fig3.png"><img src="../assets/img/ecog-fig3.png" alt="Scatter plot of mean r on ds4 against model memory on a log scale from 10 kB to 100 MB. This work's INT8 decoder sits at 26.6 kB and r 0.536, left of every other decoder; Lin et al.'s random forest on an MCU is at 903 kB and 0.535" loading="lazy"></a>
+  <figcaption>Mean r on ds4 against model memory (log scale). Filled markers were measured on embedded hardware; open markers are offline only. Protocols differ, so positions are approximate to about 0.02.</figcaption>
+</figure>
+
+<h3>Real time on the board</h3>
+<ul>
+  <li><strong>Latency.</strong> Median label age was 93.4 ms against a 90 ms batching floor, and the slowest of 6,000 batches took 93.5 ms. None missed the 100 ms deadline.</li>
+  <li><strong>Compute.</strong> The network took a median of 2.1 to 2.2 ms per call, and the features 9.2 to 12.3 ms per 100 ms batch. A batch's labels were ready 3.1 to 3.5 ms after its last samples arrived. The board was busy for 11.4 to 14.5% of the replay.</li>
+  <li><strong>Same answers as the host.</strong> With the filters running on the board, the INT8 models reached the same mean r as on the host (0.536), and no single model differed by more than 0.0011. Real-time pacing didn't change the labels.</li>
+  <li><strong>Footprint.</strong> The whole firmware used about 107 kB of the 2 MB of flash.</li>
+  <li><strong>Head to head.</strong> On subject 3, the one subject Lin et al. ran on their board, my 100 ms batch took 14.43 ms against their 15.24 ms, because the filter-bank front end ran faster than their wavelet transform.</li>
+</ul>
+
+<h3>What mattered most</h3>
+<p>A leave-one-out ablation of twelve design choices showed that the feature front end matters most. These
+are the components whose removal lowered r at both the 40- and 80-epoch budgets (mean paired change over 15
+subject-seed cells):</p>
+<div class="table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Reverted component</th><th>Δr, 40 epochs</th><th>Δr, 80 epochs</th></tr></thead>
+    <tbody>
+      <tr><td>5 Hz envelope low-pass (83 ms delay)</td><td>−0.032</td><td>−0.037</td></tr>
+      <tr><td>Four bands instead of seven</td><td>−0.022</td><td>−0.020</td></tr>
+      <tr><td>Smaller trunk</td><td>−0.018</td><td>−0.016</td></tr>
+      <tr><td>Causal (not zero-phase) target smoothing</td><td>−0.012</td><td>−0.013</td></tr>
+      <tr><td>No learned output FIR</td><td>−0.006</td><td>−0.007</td></tr>
+      <tr><td>Train and test filtered independently</td><td>−0.004</td><td>−0.003</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2>Why it matters</h2>
-<p>The contribution is deployment rigor and efficiency rather than a leaderboard number. A decoder that is honest
-about causality and proven against real-time deadlines is much closer to something that could run next to a
-patient.</p>
-<div class="callout">Code and preprint links will be added here once the manuscript is submitted.</div>
+<p>This shows that finger flexion can be decoded from ECoG in real time by a causal model small enough to run
+on a microcontroller: a step toward portable BCIs that restore hand movement after paralysis. The network
+matches the accuracy of the only ds4 decoder previously deployed on hardware in 1/34 of its memory and with
+ten times its temporal resolution, and it was scored exactly as it runs: exported, quantized and streaming.</p>
+<div class="callout">Paper and code links will be added here once they're public.</div>
       </article>
-      <aside class="aside"><div class="aside-block"><h4>Stack</h4><ul class="chips light-chips"><li>Python</li><li>PyTorch</li><li>ExecuTorch</li><li>XNNPACK</li><li>INT8 QAT</li><li>NumPy / SciPy</li><li>LaTeX</li></ul></div><div class="aside-block"><h4>Dataset</h4><ul class="plain"><li>BCI Competition IV · Dataset 4</li><li>3 subjects, ECoG → 5 finger flexion</li></ul></div><div class="aside-block"><h4>Hardware</h4><ul class="plain"><li>Radxa Zero 3W</li><li>Rockchip RK3566 · aarch64</li><li>Ubuntu (embedded Linux)</li></ul></div></aside>
+      <aside class="aside">
+        <div class="aside-block"><h4>Stack</h4><ul class="chips light-chips"><li>Python</li><li>PyTorch</li><li>ONNX Runtime</li><li>INT8 PTQ</li><li>ST Edge AI Core</li><li>Embedded C</li><li>ExecuTorch</li><li>XNNPACK</li><li>NumPy / SciPy</li><li>LaTeX</li></ul></div>
+        <div class="aside-block"><h4>Dataset</h4><ul class="plain"><li>BCI Competition IV · Dataset 4</li><li>3 subjects · 62, 48, 64 electrodes</li><li>ECoG at 1 kHz → 5 finger flexion</li><li>400 s train · 200 s test</li></ul></div>
+        <div class="aside-block"><h4>Hardware</h4><ul class="plain"><li>STM32H753 microcontroller</li><li>400 MHz Cortex-M7</li><li>2 MB flash · 1 MB RAM</li><li>Also runs on Radxa ZERO 3 (ExecuTorch)</li></ul></div>
+        <div class="aside-block"><h4>Model</h4><ul class="plain"><li>25,369 parameters</li><li>~24,000 MACs per label</li><li>Label every 10 ms</li><li>2.84 s receptive field</li></ul></div>
+      </aside>
     </div>
   </section>
 
