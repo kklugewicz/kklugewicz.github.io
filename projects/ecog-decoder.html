@@ -15,13 +15,17 @@
 <body data-root="../" data-page="ecog-decoder">
   <div id="site-nav"></div>
 
-  <header class="page-hero" style="--hero-img:url(../assets/img/ecog.svg); --hero-ratio:16 / 9">
+  <header class="page-hero has-fig">
     <div class="row">
       <p class="crumbs"><a href="../index.html">Home</a><span>/</span><a href="../index.html#projects">Projects</a></p>
       <p class="eyebrow">Research · Neural Decoding</p>
       <h1>A 27&nbsp;kB Causal Network for Real-Time ECoG Finger-Flexion Decoding on a Microcontroller</h1>
       <p class="subtitle">A strictly causal network with 25,369 parameters, quantized to INT8, that decodes finger movement from brain signals in real time on an STM32 microcontroller.</p>
       <ul class="facts"><li><strong>Role</strong>Lead Student Researcher · sole author</li><li><strong>When</strong>Apr 2026 – Present</li><li><strong>Where</strong>UT Arlington</li><li><strong>Hardware</strong>STM32H753 · Cortex-M7</li></ul>
+      <figure class="hero-fig">
+        <img src="../assets/img/ecog.svg" alt="Illustration: eight ECoG channel traces above a finger-flexion trace, with the decoder's estimate tracking the glove signal">
+        <figcaption><b>What you're seeing</b>An illustration of the decoding problem. The teal lines stand in for ECoG electrodes recording from the surface of the brain. The orange line at the bottom is one finger's flexion measured by a data glove, and the dashed white line is the decoder's estimate of it, made from the brain signals alone.</figcaption>
+      </figure>
     </div>
   </header>
 
