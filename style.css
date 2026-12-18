@@ -260,6 +260,11 @@ section { padding: 110px 0; position: relative; }
 .cards { display: grid; gap: 28px; }
 .cards.big { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cards.small { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+@media (min-width: 1041px) {
+  .cards.small.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+  .cards.small.five .card h3 { font-size: 20px; }
+  .cards.small.five .card p { font-size: 14px; }
+}
 .card {
   position: relative; display: flex; flex-direction: column; color: var(--ink-2);
   background: var(--paper-hi); border: 1.5px solid var(--ink); border-radius: 8px; overflow: hidden;
@@ -446,6 +451,7 @@ section { padding: 110px 0; position: relative; }
 }
 .prose h2::after { content: ""; flex: 1; border-top: 1.5px dashed var(--rule); }
 .prose h2:first-child { margin-top: 0; }
+.prose h3 { margin: 34px 0 10px; }
 .prose p { margin-bottom: 16px; font-size: 17.5px; }
 .prose p.lead { font-size: 21px; line-height: 1.7; color: var(--ink); }
 .prose ul { margin: 0 0 18px 22px; }

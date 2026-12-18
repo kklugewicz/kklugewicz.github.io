@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f3ecdd">
+  <title>CMOS Oscilloscope Driver Amplifier · Kyle Klugewicz</title>
+  <meta name="description" content="A two-stage Miller CMOS amplifier with a gain of 2 that drives an oscilloscope input with 0.1% DC accuracy and under 1% overshoot, designed and characterized in Cadence.">
+  <link rel="icon" href="../assets/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,700;1,400&family=Caveat:wght@600;700&family=Gloock&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body data-root="../" data-page="scope-driver-amplifier">
+  <div id="site-nav"></div>
+
+  <header class="page-hero has-fig">
+    <div class="row">
+      <p class="crumbs"><a href="../index.html">Home</a><span>/</span><a href="../index.html#projects">Projects</a></p>
+      <p class="eyebrow">Analog IC Design · CMOS</p>
+      <h1>CMOS Oscilloscope Driver Amplifier</h1>
+      <p class="subtitle">A two-stage Miller amplifier with a gain of 2 that carries on-chip signals out to an oscilloscope with 0.1% DC accuracy and under 1% overshoot, designed and characterized in Cadence.</p>
+      <ul class="facts"><li><strong>When</strong>Fall 2026</li><li><strong>Team</strong>2 engineers</li><li><strong>Course</strong>EE 4312 · Analog Electronic Circuits, Columbia</li><li><strong>Tools</strong>Cadence Virtuoso · Spectre</li></ul>
+      <figure class="hero-fig">
+        <a href="../assets/img/amp-schematic.jpg"><img src="../assets/img/amp-schematic.jpg" alt="Cadence schematic of the final two-stage amplifier: nMOS input pair, pMOS mirror load, pMOS second stage, nMOS current sinks, and the compensation resistor and capacitor"></a>
+        <figcaption><b>What you're seeing</b>The final amplifier schematic in Cadence. Eight transistors, one 190 Ω resistor and one 4 pF capacitor, biased from a single 10 µA reference.</figcaption>
+      </figure>
+    </div>
+  </header>
+
+  <section>
+    <div class="row detail-body">
+      <article class="prose">
+        <ul class="metrics">
+          <li><span class="num">0.63%</span><span class="lbl">Overshoot on a 1 mV step, against a 1% limit</span></li>
+          <li><span class="num">44 ns</span><span class="lbl">Settling time to 1%</span></li>
+          <li><span class="num">−0.041%</span><span class="lbl">Calibrated gain error, against a 0.1% limit</span></li>
+          <li><span class="num">68.4°</span><span class="lbl">Phase margin at a 10.39 MHz loop crossover</span></li>
+          <li><span class="num">13.41 MHz</span><span class="lbl">Closed-loop −3 dB bandwidth</span></li>
+          <li><span class="num">2.145 mW</span><span class="lbl">Total power: 858 µA from ±1.25 V</span></li>
+        </ul>
+
+        <h2>Project goal</h2>
+        <p class="lead">Signals inside a chip can't drive a bench instrument on their own. The goal of this project was an
+        on-chip CMOS amplifier that buffers those signals with a gain of 2 and drives them off-chip into an
+        oscilloscope input, which looks like 1 MΩ in parallel with 20 pF.</p>
+        <p>The amplifier has to be accurate at DC, settle cleanly after a step, and handle as large a signal as
+        possible, all while using as little power as it can.</p>
+
+        <h3>Requirements</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Requirement</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td>Closed-loop gain</td><td>2 V/V, non-inverting, with a high input impedance</td></tr>
+              <tr><td>Load</td><td>Oscilloscope input, 1 MΩ ∥ 20 pF</td></tr>
+              <tr><td>Supplies</td><td>±1.25 V</td></tr>
+              <tr><td>DC accuracy</td><td>0.1% after a <em>y</em> − <em>y</em><sub>0</sub> offset calibration</td></tr>
+              <tr><td>Step response</td><td>Less than 1% overshoot for small (non-slewing) steps</td></tr>
+              <tr><td>Signal range and power</td><td>As large a range as possible at low power</td></tr>
+              <tr><td>Process</td><td>tsmc025 0.25 µm CMOS models, <em>W</em> ≥ 0.36 µm, <em>L</em> ≥ 0.24 µm</td></tr>
+              <tr><td>Biasing</td><td><em>V</em><sub>OV</sub> ≥ 200 mV on every device, from a single ideal 10 µA reference</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Turning the requirements into amplifier specs</h3>
+        <p>The usual rule of thumb is a phase margin above 60°. That is not enough here. For a two-pole loop the
+        damping factor is ζ = ½·√(ω<sub>2</sub>/ω<sub>c</sub>), and less than 1% overshoot needs ζ ≥ 0.826. That means
+        the second pole has to sit at least 2.73 times above the loop crossover, which is a phase margin of about 71°.
+        A 60° loop would overshoot 8.8%.</p>
+        <p>So the overshoot requirement, not the stability rule, set the targets for the amplifier core:</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Specification</th><th>Target</th><th>Final design</th></tr></thead>
+            <tbody>
+              <tr><td>DC gain</td><td>≥ 66 dB</td><td>70.9 dB</td></tr>
+              <tr><td>Unity-gain bandwidth</td><td>≈ 20 MHz</td><td>22.2 MHz</td></tr>
+              <tr><td>Second pole <em>f</em><sub>2</sub></td><td>≥ 2.73 <em>f</em><sub>c</sub> ≈ 30 MHz</td><td>30.8 MHz</td></tr>
+              <tr><td>Phase margin of the loop</td><td>≈ 70°</td><td>68.4°</td></tr>
+              <tr><td>Overshoot, 1 mV step</td><td>&lt; 1%</td><td>0.63%</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Design</h2>
+        <h3>Topology and feedback</h3>
+        <ul>
+          <li><strong>Two-stage Miller amplifier.</strong> An nMOS input pair (M0, M1) with a pMOS mirror load (M5, M6) drives a pMOS common-source second stage (M7). nMOS current sinks (M3, M4) are mirrored from one diode-connected device (M2).</li>
+          <li><strong>Non-inverting loop.</strong> The on-chip node only sees the gate of M1, so the amplifier barely loads it.</li>
+          <li><strong>Feedback network.</strong> <em>R</em><sub>f</sub> = <em>R</em><sub>g</sub> = 200 kΩ sets the gain of 2 and adds only 400 kΩ of load next to the scope's 1 MΩ.</li>
+          <li><strong>Pole cancellation.</strong> The feedback node sees 100 kΩ and about 50 fF of input-gate capacitance, a pole near 32 MHz that would cost about 17° of phase. A 50 fF capacitor across <em>R</em><sub>f</sub> makes <em>R</em><sub>f</sub><em>C</em><sub>f</sub> = <em>R</em><sub>g</sub><em>C</em><sub>in</sub>, so the feedback factor stays at ½ at all frequencies and the pole cancels.</li>
+        </ul>
+        <figure class="fig"><a href="../assets/img/amp-testbench.jpg"><img src="../assets/img/amp-testbench.jpg" alt="Cadence test bench: the amplifier symbol with supplies, the 10 µA reference, the 200 kΩ feedback resistors, the 50 fF capacitor, and the oscilloscope and probe model" loading="lazy" style="background:#fff"></a><figcaption>The gain-of-2 test bench: supplies, the 10 µA reference, the feedback network, a current probe for stability analysis, and a model of the scope input with an optional 10× probe and cable.</figcaption></figure>
+
+        <h3>First stage and compensation</h3>
+        <ul>
+          <li><strong>Compensation capacitor.</strong> <em>C</em><sub>C</sub> = 4 pF, about a fifth of the load. Small enough that a modest tail current reaches the bandwidth target.</li>
+          <li><strong>Input transconductance.</strong> A 20 MHz unity-gain bandwidth needs <em>g</em><sub>m1</sub> = 2π · 20 MHz · 4 pF = 0.50 mS, about 60 µA per side.</li>
+          <li><strong>Margin for speed.</strong> We used 85 µA per side (a 170 µA tail), which also sets the slew rate. The operating point gives <em>g</em><sub>m1</sub> = 0.612 mS and a simulated bandwidth of 22.18 MHz.</li>
+        </ul>
+
+        <h3>Second stage and phase margin</h3>
+        <ul>
+          <li><strong>The output pole sets the phase margin.</strong> It is roughly <em>g</em><sub>m7</sub> divided by the load capacitance, so pushing it out to 30 MHz against a 20 pF scope takes transconductance, and that takes current.</li>
+          <li><strong>Sized for 70°, not 60°.</strong> Going from a 60° design to about 70° needs about 1.65 times more <em>g</em><sub>m7</sub>. The second stage runs at about 660 µA.</li>
+          <li><strong>Zero placement.</strong> <em>R</em><sub>C</sub> = 190 Ω is set to 1/<em>g</em><sub>m7</sub> (193 Ω from the operating point), which moves the Miller zero far out. What remains sits at 310 MHz, about 30 times above crossover.</li>
+        </ul>
+
+        <h3>Device sizing</h3>
+        <ul>
+          <li><strong>Lengths.</strong> The input pair uses <em>L</em> = 1 µm and the nMOS sinks use 2 µm for higher output resistance and gain. The pMOS devices stay at 0.75 µm to keep the gate capacitance of M7 small.</li>
+          <li><strong>No systematic offset.</strong> M7 runs at the same current density as the mirror load, so both first-stage outputs sit at the same voltage: <em>m</em><sub>7</sub> = 12 · (660 µA / 85 µA) = 93.2, rounded to 93.</li>
+        </ul>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Device</th><th>Role</th><th><em>W</em>/<em>L</em> per finger (µm)</th><th>Fingers</th></tr></thead>
+            <tbody>
+              <tr><td>M0, M1</td><td>nMOS input pair</td><td>4 / 1</td><td>3</td></tr>
+              <tr><td>M5, M6</td><td>pMOS mirror load</td><td>4 / 0.75</td><td>12</td></tr>
+              <tr><td>M7</td><td>pMOS second stage</td><td>4 / 0.75</td><td>93</td></tr>
+              <tr><td>M4</td><td>nMOS second-stage sink</td><td>4 / 2</td><td>66</td></tr>
+              <tr><td>M3</td><td>nMOS tail sink</td><td>4 / 2</td><td>17</td></tr>
+              <tr><td>M2</td><td>nMOS bias diode</td><td>4 / 2</td><td>1</td></tr>
+              <tr><td>R0</td><td><em>R</em><sub>C</sub></td><td colspan="2">190 Ω</td></tr>
+              <tr><td>C0</td><td><em>C</em><sub>C</sub></td><td colspan="2">4 pF</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>What the overshoot spec costs</h3>
+        <p>To see the price of the overshoot requirement, we also sized a version with the cheapest second stage that
+        keeps the phase margin above 60°. Both versions share the same first stage, bias and compensation capacitor,
+        so the comparison isolates the second stage.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Parameter</th><th>60° version</th><th>Final design</th></tr></thead>
+            <tbody>
+              <tr><td>Total current</td><td>590 µA</td><td>858 µA</td></tr>
+              <tr><td>Total power</td><td>1.476 mW</td><td>2.145 mW</td></tr>
+              <tr><td>Second pole</td><td>21.35 MHz</td><td>30.80 MHz</td></tr>
+              <tr><td>Phase margin</td><td>61.5°</td><td>68.4°</td></tr>
+              <tr><td>Overshoot, 1 mV step</td><td>4.51%</td><td>0.63%</td></tr>
+              <tr><td>Settling to 1%</td><td>71 ns</td><td>44 ns</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Meeting the overshoot spec takes 45% more power, and settling gets 38% faster. About 79% of the total
+        current is in the second stage, set by the scope's 20 pF. That is the main power trade-off in the design.</p>
+
+        <h2>Results</h2>
+        <p>All results are Spectre simulations of the final design with the tsmc025 models at 27 °C and ±1.25 V.</p>
+
+        <h3>Operating point</h3>
+        <ul>
+          <li><strong>858 µA total</strong> (2.145 mW): 10 µA in the bias diode, 168.6 µA in the tail, and 679.3 µA in the second stage.</li>
+          <li><strong>All eight devices are in saturation</strong> with <em>V</em><sub>OV</sub> ≥ 216 mV, meeting the 200 mV rule.</li>
+          <li><strong>The two first-stage outputs match</strong>: 0.534 V and 0.533 V, as the sizing rule intended.</li>
+        </ul>
+        <figure class="fig"><a href="../assets/img/amp-op-annotated.jpg"><img src="../assets/img/amp-op-annotated.jpg" alt="Amplifier schematic annotated with the drain current, gate-source voltage and drain-source voltage of each transistor" loading="lazy" style="background:#fff"></a><figcaption>The schematic annotated with the DC operating point of each transistor.</figcaption></figure>
+
+        <h3>DC accuracy and signal range</h3>
+        <ul>
+          <li><strong>Gain error of −0.041%</strong> at ±1 mV after calibration, less than half of the 0.1% allowance. The closed-loop gain is 1.9992 V/V.</li>
+          <li><strong>Linear around zero.</strong> The error stays within 0.005% of that value from −100 mV to +100 mV and is the same for both polarities.</li>
+          <li><strong>Offset of 12.88 µV</strong> referred to the input (−25.75 µV at the output), removed by the calibration.</li>
+          <li><strong>0.1% range.</strong> Inputs from −0.60 V to +0.515 V, which is −1.20 V to +1.03 V at the output from ±1.25 V supplies.</li>
+          <li><strong>Matches the hand analysis.</strong> The upper limit is where M7 leaves saturation: 1.25 V − 0.223 V = 1.03 V.</li>
+        </ul>
+        <figure class="fig"><a href="../assets/img/amp-dc-transfer.jpg"><img src="../assets/img/amp-dc-transfer.jpg" alt="DC transfer curve: output voltage against input voltage, a straight line of slope 2 between markers at −601 mV and +515 mV" loading="lazy" style="object-fit:contain;background:#fff"></a><figcaption>DC transfer curve. The markers show the 0.1% range, −601 mV to +515 mV at the input.</figcaption></figure>
+        <figure class="fig"><a href="../assets/img/amp-gain-error.jpg"><img src="../assets/img/amp-gain-error.jpg" alt="Gain error in milli-percent against input voltage for three supply voltages, with dashed lines at plus and minus 0.1%" loading="lazy" style="object-fit:contain;background:#fff"></a><figcaption>Gain error against input voltage at three supply voltages. Orange is the nominal ±1.25 V supply. The dashed lines are ±0.1%.</figcaption></figure>
+
+        <h3>Loop gain and stability</h3>
+        <ul>
+          <li><strong>Phase margin of 68.4°</strong> at a loop crossover of 10.39 MHz, with 26.03 dB of gain margin.</li>
+          <li><strong>70.88 dB of DC gain</strong> in the amplifier core, with the first pole at 6.319 kHz and a unity-gain bandwidth of 22.18 MHz.</li>
+          <li><strong>Closed loop.</strong> 6.02 dB of gain with a −3 dB bandwidth of 13.41 MHz.</li>
+          <li><strong>Poles where they were designed.</strong> The pole-zero analysis puts the dominant pole at 6.333 kHz and the output pole at 30.80 MHz. The feedback capacitor's pole and zero land at 32.41 and 31.83 MHz and cancel as planned.</li>
+        </ul>
+        <figure class="fig"><a href="../assets/img/amp-loop-gain.jpg"><img src="../assets/img/amp-loop-gain.jpg" alt="Bode plot of loop gain magnitude and phase from 1 Hz to 1 GHz" loading="lazy"></a><figcaption>Loop gain from a stability analysis with the loop closed. Blue is magnitude and red is phase.</figcaption></figure>
+        <figure class="fig"><a href="../assets/img/amp-closed-loop.jpg"><img src="../assets/img/amp-closed-loop.jpg" alt="Closed-loop gain against frequency, flat at 6 dB and rolling off above 10 MHz" loading="lazy" style="object-fit:contain;background:#fff"></a><figcaption>Closed-loop gain: 6.02 dB with a 13.41 MHz bandwidth.</figcaption></figure>
+        <div class="fig-row" style="--ratio:3/2">
+          <figure class="fig"><a href="../assets/img/amp-pole-zero.png"><img src="../assets/img/amp-pole-zero.png" alt="Pole-zero analysis printout listing the poles and zeros in hertz" loading="lazy" style="object-fit:contain;background:#fff"></a><figcaption>Pole-zero printout. The dominant pole is at 6.333 kHz and the output pole at 30.80 MHz.</figcaption></figure>
+          <figure class="fig"><a href="../assets/img/amp-stb-summary.png"><img src="../assets/img/amp-stb-summary.png" alt="Cadence stability summary reading phase margin 68.4 degrees at 10.39 MHz and gain margin 26.03 dB at 79.69 MHz" loading="lazy" style="object-fit:contain;background:#fff"></a><figcaption>Cadence's stability summary: 68.4° at 10.39 MHz.</figcaption></figure>
+        </div>
+
+        <h3>Hand calculations against simulation</h3>
+        <p>The hand analysis from the design section predicts the simulated loop closely.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Parameter</th><th>Calculated</th><th>Simulated</th></tr></thead>
+            <tbody>
+              <tr><td>Amplifier DC gain</td><td>70.92 dB</td><td>70.88 dB</td></tr>
+              <tr><td>Loop DC gain</td><td>64.90 dB</td><td>64.86 dB</td></tr>
+              <tr><td>Unity-gain bandwidth</td><td>24.4 MHz</td><td>22.18 MHz</td></tr>
+              <tr><td>First pole</td><td>6.93 kHz</td><td>6.319 kHz</td></tr>
+              <tr><td>Second pole</td><td>30.8 MHz</td><td>30.80 MHz</td></tr>
+              <tr><td>Loop crossover</td><td>10.1 MHz</td><td>10.39 MHz</td></tr>
+              <tr><td>Phase margin</td><td>68.7° to 71.2°</td><td>68.4°</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Finding a measurement error</h3>
+        <p>The loop-break method from our earlier test bench, a large inductor and capacitor at the amplifier input, read a
+        phase margin of 81.8°. That did not fit the rest of the data: an 82° loop should not overshoot at all.</p>
+        <ul>
+          <li><strong>The cause.</strong> Breaking the loop there takes the input-gate capacitance off the feedback node. Without it, the 50 fF feedback capacitor turns the feedback network into a lead network that adds 16° of phase at the crossover.</li>
+          <li><strong>The correction.</strong> Taking the lead back out by hand gives 68.7°.</li>
+          <li><strong>The confirmation.</strong> A stability analysis with a current probe keeps the loop closed and the capacitance in place. It reads 68.4°, which confirms the loop break over-reads the phase margin by 13.4°.</li>
+        </ul>
+
+        <h3>Step response</h3>
+        <ul>
+          <li><strong>Small steps meet the spec with margin.</strong> Overshoot is 0.55% to 0.75% for ±1 mV and ±50 mV steps, settling to 1% in 43 to 44 ns.</li>
+          <li><strong>Predictable.</strong> The two-pole model gives 0.88% and 54 ns, against 0.63% and 44 ns in Spectre. The time-domain behavior is what the frequency response predicts.</li>
+          <li><strong>Full-scale step.</strong> A step to the top of the range (+0.515 V in, +1.03 V out) settles in 51 ns with 0.22% overshoot, slewing at a peak of 37.7 V/µs.</li>
+        </ul>
+        <figure class="fig"><a href="../assets/img/amp-steps.jpg"><img src="../assets/img/amp-steps.jpg" alt="Transient response of the output for six input steps from 0 at 2 microseconds, returning to 0 at 12 microseconds" loading="lazy"></a><figcaption>Step responses for input steps of ±1 mV, ±50 mV, +0.515 V and −0.6 V. The output step is twice the input.</figcaption></figure>
+        <figure class="fig"><a href="../assets/img/amp-step-zoom.jpg"><img src="../assets/img/amp-step-zoom.jpg" alt="The same step responses zoomed in on the edge at 2 microseconds, with markers on the peaks and the 1% settling points" loading="lazy"></a><figcaption>Zoomed on the step edge, with the peaks and the 1% settling points marked.</figcaption></figure>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Input step</th><th>Overshoot</th><th>Settling to 1%</th></tr></thead>
+            <tbody>
+              <tr><td>+1 mV</td><td>0.63%</td><td>44 ns</td></tr>
+              <tr><td>−1 mV</td><td>0.64%</td><td>44 ns</td></tr>
+              <tr><td>+50 mV</td><td>0.55%</td><td>44 ns</td></tr>
+              <tr><td>−50 mV</td><td>0.75%</td><td>43 ns</td></tr>
+              <tr><td>+0.515 V</td><td>0.22%</td><td>51 ns</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Supply, temperature and load</h3>
+        <ul>
+          <li><strong>Stable across conditions.</strong> The phase margin stays between 68.2° and 68.5° over a ±10% supply change and from 0 to 80 °C. All currents come from the one 10 µA reference, so the crossover and the second pole move together.</li>
+          <li><strong>Accuracy holds.</strong> The gain error at ±1 mV is between −0.037% and −0.042% in every case.</li>
+          <li><strong>10× probe.</strong> Driving a compensated 10× probe instead of a direct connection, the phase margin rises to 77.3° and the overshoot drops to 0.03%.</li>
+        </ul>
+
+        <h2>What I learned</h2>
+        <p>A phase margin number is only as good as the way it was measured. The most useful part of this project was
+        noticing that the step response and the reported phase margin disagreed, working out by hand why, and then
+        confirming it with a second analysis. It also showed where the power in a driver like this goes: into the
+        stage that has to move the load capacitance.</p>
+      </article>
+      <aside class="aside">
+        <div class="aside-block"><h4>Tools</h4><ul class="chips light-chips"><li>Cadence Virtuoso</li><li>Spectre</li><li>ADE Explorer</li><li>tsmc025 0.25 µm CMOS</li></ul></div>
+        <div class="aside-block"><h4>Analyses</h4><ul class="plain"><li>DC operating point and sweep</li><li>AC and stability (stb)</li><li>Pole-zero</li><li>Transient steps</li><li>Supply, temperature and load corners</li></ul></div>
+      </aside>
+    </div>
+  </section>
+  <div id="pager"></div>
+  <div id="site-footer"></div>
+  <script src="../site.js"></script>
+</body>
+</html>
