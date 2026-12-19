@@ -13,6 +13,7 @@ const SITE = {
   projects: [
     { slug: "ecog-decoder",      title: "27 kB ECoG Finger Decoder",      note: "Neural decoding research" },
     { slug: "eeg-headband",      title: "Portable EEG Headband",        note: "BCI hardware · junior design" },
+    { slug: "phase-locked-dbs",  title: "Phase-Locked DBS at 250 Hz",   note: "Neuromodulation DSP · graduate" },
     { slug: "battery-cycler",    title: "Lithium Battery Cycler",       note: "Power electronics · capstone" },
     { slug: "scope-driver-amplifier", title: "CMOS Scope Driver Amplifier", note: "Analog IC design · graduate" },
     { slug: "dual-band-antenna", title: "Dual-Band Patch Antenna",      note: "RF · 2.45 / 5 GHz" },

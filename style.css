@@ -265,6 +265,16 @@ section { padding: 110px 0; position: relative; }
   .cards.small.five .card h3 { font-size: 20px; }
   .cards.small.five .card p { font-size: 14px; }
 }
+@media (min-width: 761px) {
+  .cards.big.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .cards.big.three .card h3 { font-size: 26px; }
+}
+@media (min-width: 761px) and (max-width: 1040px) {
+  .cards.big.three { gap: 18px; }
+  .cards.big.three .card .body { padding: 16px 16px 14px; }
+  .cards.big.three .card h3 { font-size: 21px; }
+  .cards.big.three .card p { font-size: 14px; }
+}
 .card {
   position: relative; display: flex; flex-direction: column; color: var(--ink-2);
   background: var(--paper-hi); border: 1.5px solid var(--ink); border-radius: 8px; overflow: hidden;

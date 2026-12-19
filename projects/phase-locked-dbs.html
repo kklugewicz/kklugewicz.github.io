@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f3ecdd">
+  <title>Phase-Locked DBS at a 250 Hz Implant Rate · Kyle Klugewicz</title>
+  <meta name="description" content="Porting a phase-locked deep brain stimulation system from a 4096 Hz lab amplifier to the 250 Hz sampling rate of commercial implants. With amplitude gating, 90 to 92% of pulses landed within ±45° of the target beta phase.">
+  <link rel="icon" href="../assets/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,700;1,400&family=Caveat:wght@600;700&family=Gloock&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body data-root="../" data-page="phase-locked-dbs">
+  <div id="site-nav"></div>
+
+  <header class="page-hero has-fig">
+    <div class="row">
+      <p class="crumbs"><a href="../index.html">Home</a><span>/</span><a href="../index.html#projects">Projects</a></p>
+      <p class="eyebrow">DSP · Neuromodulation</p>
+      <h1>Phase-Locked DBS at a 250&nbsp;Hz Implant Rate</h1>
+      <p class="subtitle">Timing each deep brain stimulation pulse to a chosen phase of the beta rhythm in Parkinson's disease, ported from a 4096 Hz lab system to the 250 Hz sampling rate of commercial implants. With amplitude gating, 90 to 92% of pulses at 250 Hz landed within ±45° of the target.</p>
+      <ul class="facts"><li><strong>When</strong>Fall 2026</li><li><strong>Team</strong>4 engineers</li><li><strong>Course</strong>ELEN E4810 · Digital Signal Processing, Columbia</li><li><strong>Tools</strong>MATLAB · Simulink · Python</li></ul>
+      <figure class="hero-fig">
+        <img src="../assets/img/dbs-hero.png" alt="Illustration on chart-recorder paper: a noisy local field potential, its beta-band component with a dashed amplitude envelope and a gate threshold, and stimulation pulses fired at the peak of each beta cycle while the envelope is above the threshold">
+        <figcaption><b>What you're seeing</b>An illustration of the idea, not recorded data. The black trace stands in for a local field potential recorded in the subthalamic nucleus, and the violet trace is its beta band. While beta is strong (shaded), the system fires a pulse at the same phase of every cycle. The dashed ticks are cycles the amplitude gate skipped.</figcaption>
+      </figure>
+    </div>
+  </header>
+
+  <section>
+    <div class="row detail-body">
+      <article class="prose">
+        <ul class="metrics">
+          <li><span class="num">92%</span><span class="lbl">Of gated pulses within ±45° of the target at 250 Hz, where chance is 25%</span></li>
+          <li><span class="num">90–91%</span><span class="lbl">The same at 250 Hz with the stimulation artifact added</span></li>
+          <li><span class="num">63%</span><span class="lbl">Ungated accuracy at 250 Hz without the artifact, against 65% at 4096 Hz</span></li>
+          <li><span class="num">+30 pts</span><span class="lbl">Accuracy gained by replacing the released model's band-pass filter</span></li>
+          <li><span class="num">79 ms</span><span class="lbl">Band-pass group delay at 22.5 Hz, down from 265 ms</span></li>
+          <li><span class="num">40 / 40</span><span class="lbl">Python replica runs that fired the same pulses as Simulink</span></li>
+        </ul>
+
+        <h2>Project goal</h2>
+        <p class="lead">In Parkinson's disease, beta oscillations (13 to 35 Hz) in the subthalamic nucleus (STN) are
+        elevated, and that activity is linked to rigidity and loss of movement. Most deep brain stimulation (DBS)
+        implants break it up by firing at a fixed high rate, which can also reach nearby brain areas and cause side
+        effects such as slurred speech and muscle tingling.</p>
+        <p>Phase-locked DBS closes the loop instead: it tracks the beta wave and times each pulse to a chosen phase of
+        it. The most recent lab system, by Guo et al. (2025), ran at 4096 Hz on an external amplifier. Commercial
+        implants such as the Medtronic Percept PC sample at 250 Hz, where an anti-aliasing filter adds delay and every
+        sample spans 32° of a beta cycle. We rebuilt the Guo et al. pipeline in Simulink and Python to answer two
+        questions:</p>
+        <ul>
+          <li><strong>Can phase-locked DBS run at 250 Hz without losing accuracy?</strong> Same recordings, same scoring, with every rate-dependent part of the system ported.</li>
+          <li><strong>Does amplitude gating make it more accurate?</strong> When beta is weak, its signal-to-noise ratio is too low to estimate phase well, a common problem for phase-locked designs. A gate that stimulates only while beta is strong skips those cycles.</li>
+        </ul>
+
+        <h3>Requirements</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Requirement</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td>Sampling rate</td><td>250 Hz, as in the Medtronic Percept PC, behind an anti-alias filter that removes power above the 125 Hz Nyquist frequency</td></tr>
+              <tr><td>Causal processing</td><td>Every stage runs sample by sample on past data only, so every filter's delay becomes phase error</td></tr>
+              <tr><td>Stimulation artifact</td><td>A recorded artifact is added to the input after every pulse, and the loop has to keep tracking through it</td></tr>
+              <tr><td>Accuracy metric</td><td>Percentage of pulses within ±45° of the target phase, where random timing scores 25%</td></tr>
+              <tr><td>Targets</td><td>Eight target phases 45° apart, pooled</td></tr>
+              <tr><td>Ground truth</td><td>One zero-phase reference per recording, computed from the 4096 Hz data and shared by every condition</td></tr>
+              <tr><td>Held-out tuning</td><td>Band center, phase offset and gate thresholds come from the first half of each recording; only the second half is reported</td></tr>
+              <tr><td>Baseline</td><td>The released Guo et al. Simulink model, reproduced exactly at 4096 Hz before any change</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Recordings</h3>
+        <p>Both recordings are STN local field potentials taken off dopaminergic medication and off stimulation.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th></th><th>Patient 1</th><th>Patient 2</th></tr></thead>
+            <tbody>
+              <tr><td>Source</td><td>Released with the Guo et al. pipeline</td><td>OpenNeuro ds004998, subject <span style="white-space:nowrap">sub-6m9kB5</span></td></tr>
+              <tr><td>Hemispheres</td><td>1</td><td>2</td></tr>
+              <tr><td>Native rate</td><td>4096 Hz</td><td>2000 Hz, resampled to 4096 Hz</td></tr>
+              <tr><td>Scored window</td><td>2–60 s</td><td>124–286 s</td></tr>
+              <tr><td>Split at</td><td>31 s</td><td>205 s</td></tr>
+              <tr><td>Device band center</td><td>21.0 Hz</td><td>22.0 Hz (R1–2), 15.5 Hz (L2–3)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="font-size:14px;color:var(--ink-3);margin-top:-18px">Band centers are the first-half beta peaks. Patient 1's whole-recording peak is 22.5 Hz, but centering the device there would pull second-half data into the design.</p>
+
+        <h2>Design</h2>
+        <h3>The closed loop</h3>
+        <p>The Simulink model takes in the recording one sample at a time. Whenever a pulse fires, a recorded
+        stimulation artifact is added to the input, so the loop has to keep tracking beta through its own
+        stimulation.</p>
+        <figure class="fig"><a class="zoom" href="../assets/img/dbs-loop.png"><img src="../assets/img/dbs-loop.png" alt="Block diagram of the 250 Hz loop: STN local field potential plus the recorded artifact, an anti-alias front end of two first-order 100 Hz low-passes, sampling at 250 Hz, a Kalman artifact bridge, a 4th-order Chebyshev band-pass, phase and amplitude oscillators, a trigger rule enabled by a causal amplitude gate, and the stimulation pulse, which feeds the artifact and the blanking flag back into the loop. Scoring against a zero-phase truth runs offline." loading="lazy"></a><figcaption>The 250 Hz loop as it was finally built. Everything inside the loop runs causally; the scoring at the bottom runs offline on the 4096 Hz recording.</figcaption></figure>
+        <ul>
+          <li><strong>Kalman artifact bridge.</strong> Models the signal as a second-order autoregressive process, x<sub>t</sub> = a<sub>1</sub>x<sub>t−1</sub> + a<sub>2</sub>x<sub>t−2</sub> + w<sub>t</sub>. It normally trusts its measurements, but for a fixed window after each pulse their variance is raised by several orders of magnitude. The Kalman gain falls to nearly zero and the filter fills the gap with its own prediction.</li>
+          <li><strong>Beta band-pass.</strong> A narrow Chebyshev Type I band-pass isolates beta around the patient's peak. It sets the spread of the phase error far more than any other stage.</li>
+          <li><strong>Two non-resonant oscillators (NROs).</strong> The filtered signal drives two NROs, each solved exactly over every sample step. The phase NRO uses a damping of α = 10 and the amplitude NRO α = 80, which smooths its estimate more heavily. The phase estimate is atan2(−ẋ/ν, x).</li>
+          <li><strong>Trigger.</strong> A trigger rule compares the estimated phase with the target phase φ*, and the pulse reaches the brain one sample after the rule is satisfied.</li>
+        </ul>
+        <p class="formula">ẍ + α ẋ + ω<sub>0</sub><sup>2</sup> x = u(t),&nbsp;&nbsp; ω<sub>0</sub> = 5ν,&nbsp;&nbsp; ν = 2π · 22 Hz</p>
+
+        <h3>Porting to 250 Hz</h3>
+        <p>Every parameter tied to the sampling rate was changed to match a 250 Hz implant.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Parameter</th><th>4096 Hz</th><th>250 Hz</th></tr></thead>
+            <tbody>
+              <tr><td>Solver and NRO step</td><td>1/4096 s</td><td>1/250 s</td></tr>
+              <tr><td>Kalman AR(2) coefficients</td><td>[1.99798, −0.99964]</td><td>[1.56768, −0.99405]</td></tr>
+              <tr><td>Artifact template</td><td>42 samples</td><td>9 samples</td></tr>
+              <tr><td>Blanking window</td><td>12 ms</td><td>16 ms</td></tr>
+              <tr><td>One-sample delay at 22.5 Hz</td><td>2.0°</td><td>32°</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="font-size:14px;color:var(--ink-3);margin-top:-18px">The 250 Hz blanking window is the one used behind the Percept-style front end, described below.</p>
+        <ul>
+          <li><strong>The NRO stays stable.</strong> Its natural frequency, ω<sub>0</sub>/2π ≈ 110 Hz, is still below the 125 Hz Nyquist frequency.</li>
+          <li><strong>Kalman poles mapped, not refit.</strong> Each AR(2) pole moves by <em>z</em> → <em>z</em><sup>4096/250</sup>, which keeps the underlying analog model unchanged.</li>
+          <li><strong>Artifacts resampled.</strong> The 25 recorded stimulation artifacts, 42 samples each at 4096 Hz, pass through an anti-alias filter and are resampled to 9 samples.</li>
+          <li><strong>Sampled like an implant.</strong> The 4096 Hz recording goes through the same causal anti-alias filter and is then sampled every 1/250 s, matching what an implant's analog-to-digital converter would record.</li>
+          <li><strong>Checked against the original.</strong> Run at 4096 Hz, the porting script reproduces the released model exactly: the band-pass coefficients agree to within 10<sup>−13</sup>, and an eight-target sweep returns identical pulse counts, bias, spread and accuracy.</li>
+        </ul>
+        <figure class="fig"><a class="zoom" href="../assets/img/dbs-sampling.png"><img src="../assets/img/dbs-sampling.png" alt="Top: one 22.5 Hz beta cycle with 4096 Hz samples 2.0 degrees apart and 250 Hz samples 32 degrees apart. Bottom: estimated phase stepping up on the 250 Hz grid past the target, with the pulse times chosen by the scheduled, predict and nearest rules." loading="lazy"></a><figcaption>What the lower rate does to a 22.5 Hz beta cycle (top), and how the three trigger rules place a pulse on the coarse grid (bottom). An illustration built from the report's numbers on a pure sine, not recorded data.</figcaption></figure>
+
+        <h3>Trigger rules for a coarse grid</h3>
+        <p>The released model fires whenever the estimated phase is within 0.02 rad of the target. At 4096 Hz the estimated phase advances about 2°
+        per sample, so that window is almost always hit. At 250 Hz it advances about 32° per sample and usually steps
+        right over it: the loop fired only 1.5 pulses per second instead of about 21. We replaced it with three
+        rules:</p>
+        <ul>
+          <li><strong>Nearest</strong> fires on the sample whose phase lies closest to the target crossing.</li>
+          <li><strong>Predict</strong> fires one sample early, cancelling the one-sample delay between decision and pulse.</li>
+          <li><strong>Scheduled</strong> places the pulse at the predicted crossing time, between samples.</li>
+        </ul>
+        <p>After each pulse the trigger is locked out for half a beta cycle, so a single crossing can't fire twice. At
+        22.5 Hz, the one-sample delay of 360° · <em>f</em>/<em>f</em><sub>s</sub> is 2.0° at 4096 Hz but 32° at
+        250 Hz, and picking the nearest sample leaves a timing error with a standard deviation of
+        360° · <em>f</em>/(<em>f</em><sub>s</sub>√12), about 9.4° at 250 Hz.</p>
+
+        <h3>Replacing the band-pass filter</h3>
+        <p>Guo et al. describe a 4th-order Chebyshev Type I band-pass, but the filter in the released Simulink model
+        is different. Identified from the model's gain blocks, it is a 10th-order Chebyshev Type I (five biquads) with
+        an 18–24 Hz passband, 1 dB of ripple and about 265 ms of group delay at 22.5 Hz. A causal filter can't
+        compensate for a delay that long once the rhythm drifts. If beta moves by Δ<em>f</em> from the frequency the
+        delay was calibrated at, the output phase shifts by</p>
+        <p class="formula">Δφ ≈ 360° · τ<sub>g</sub> · Δf</p>
+        <p>which is about 95° for every 1 Hz of drift at τ<sub>g</sub> = 265 ms. On Patient 1 the instantaneous beta
+        frequency wanders between 19.8 and 24.8 Hz (5th to 95th percentile), so no fixed phase offset can remove
+        it.</p>
+        <p>We replaced the filter in both places it runs, on the estimator path and in the reference path, with a
+        4th-order Chebyshev Type I band-pass (prototype order 2) with 0.5 dB of ripple and a passband of
+        <em>f</em><sub>c</sub> ± 2.5 Hz, designed at each model's own sampling rate. That is the order and bandwidth
+        Guo et al. report. Its group delay at 22.5 Hz is 79 ms, which shrinks the drift term to about 28° per Hz. The
+        price is a gentler roll-off, so more power from outside the band reaches the NRO.</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th></th><th>Released model</th><th>Low-order replacement</th></tr></thead>
+            <tbody>
+              <tr><td>Type</td><td>Chebyshev I</td><td>Chebyshev I</td></tr>
+              <tr><td>Order</td><td>10 (5 biquads)</td><td>4 (2 biquads)</td></tr>
+              <tr><td>Passband</td><td>18–24 Hz</td><td>18.5–23.5 Hz</td></tr>
+              <tr><td>Ripple</td><td>1 dB</td><td>0.5 dB</td></tr>
+              <tr><td>Group delay</td><td>≈ 265 ms</td><td>≈ 79 ms</td></tr>
+              <tr><td>Drift sensitivity</td><td>≈ 95° per Hz</td><td>≈ 28° per Hz</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="font-size:14px;color:var(--ink-3);margin-top:-18px">Group delay and drift sensitivity at 22.5 Hz, for the 4096 Hz designs.</p>
+        <figure class="fig"><a class="zoom" href="../assets/img/dbs-bandpass.png"><img src="../assets/img/dbs-bandpass.png" alt="Gain and group delay from 10 to 35 Hz for the released 10th-order filter and the 4th-order replacement. The released filter has steep skirts and group delay near 265 milliseconds at 22.5 Hz with sharp peaks at the band edges; the replacement rolls off gently with about 79 milliseconds of delay. Patient 1's beta range, 19.8 to 24.8 Hz, is shaded." loading="lazy"></a><figcaption>Gain and group delay of the two filters, computed from the specifications in the table at 4096 Hz. The shaded band is Patient 1's beta range.</figcaption></figure>
+        <ul>
+          <li><strong>Tuned without seeing the test half.</strong> <em>f</em><sub>c</sub> = 21.0 Hz is the beta peak of the first half of the Patient 1 recording only, found with a 2 Hz high-pass and a Welch spectrum (2 s Hamming windows) searched over 13–30 Hz.</li>
+          <li><strong>Built into the model.</strong> The new filter runs as a cascade of second-order sections in direct form II transposed, inside a MATLAB Function block. Its Simulink output matched the same filter run offline on the model's clean input, with a maximum relative error below 10<sup>−9</sup>.</li>
+        </ul>
+
+        <h3>Anti-alias front end and blanking window</h3>
+        <p>A 250 Hz device needs an analog low-pass ahead of its converter. We modeled two: the original 250 Hz port's
+        4th-order Butterworth at 100 Hz, and the Medtronic Percept's own front end, two first-order low-passes at
+        100 Hz. They differ most in how long a stimulation pulse rings through them: about 28 ms through the
+        Butterworth, more than half of a 45 ms beta cycle, against 12 to 16 ms through the Percept-style chain. At
+        22.5 Hz they delay beta by 34° and 25°, and that lag barely changes across the band, so the first-half phase
+        offset removes it.</p>
+        <p>The Kalman blanking window has to match the front end. Too short a window lets residual artifact into the
+        band-pass, and too long a window replaces real signal with prediction on every cycle. At 250 Hz the window is
+        also counted in whole samples: a 12 ms window spans three samples including the pulse's own flag sample, so a
+        pulse that lands between samples can get as little as 8 ms of protection. We swept the window and chose the
+        Percept-style front end with 16 ms, which guarantees at least 12 ms after every pulse.</p>
+        <figure class="fig"><a class="zoom" href="../assets/img/dbs-report-fig1.png"><img src="../assets/img/dbs-report-fig1.png" alt="Report figure: percentage of pulses within 45 degrees against the Kalman blanking window (12, 16, 20 and 28 ms) at 250 Hz with the artifact on, for the Percept-style front end with sample-locked and scheduled pulses and for a 4th-order Butterworth front end. Both Percept-style lines peak near 60% at 16 ms, below a dashed no-artifact line at 65%." loading="lazy" style="background:#fff"></a><figcaption>From the report: accuracy against the blanking window at 250 Hz with the stimulation artifact on. The Percept-style front end with a 16 ms window reached 60.0% with sample-locked (predict) pulses and 60.4% with scheduled pulses, the top of the sweep. The dashed line is the same loop with no artifact.</figcaption></figure>
+
+        <h3>Amplitude gating</h3>
+        <p>Weak beta cycles have a low signal-to-noise ratio, so their phase estimates are noisy. An amplitude gate
+        fires only when beta is strong. We built two, each with its threshold at a first-half 75th percentile:</p>
+        <ul>
+          <li><strong>Oracle gate.</strong> Keeps pulses whose true beta envelope is above its first-half 75th percentile. No device can see that signal, so it is an upper bound on what any amplitude gate could reach.</li>
+          <li><strong>Causal gate.</strong> The one an implant could run. It reads the amplitude NRO's envelope, <span style="white-space:nowrap">√(<em>x</em>² + (ẋ/ν)²)</span>, at the decision sample. Its threshold comes from a sensing-only run that fires nothing, so stimulation never contaminates it, and it reuses a signal the device already computes, with no extra filtering.</li>
+          <li><strong>Recalibrated with the gate on.</strong> The phase offset is re-estimated on the gated first half.</li>
+        </ul>
+
+        <h3>Scoring</h3>
+        <p>Every result is scored against one phase signal per recording, computed once from the 4096 Hz data and
+        independent of the sampling rate, filter and trigger rule under test. A forward-backward Butterworth high-pass
+        at 2 Hz and band-pass over <em>f</em><sub>t</sub> ± 2.5 Hz add no phase, and the Hilbert transform of the
+        result gives the truth. A pulse doesn't have to land on a sample, so the truth is interpolated in the complex
+        plane at the pulse time <em>t</em><sub><em>k</em></sub>. The error is</p>
+        <p class="formula">e<sub>k</sub> = arg[ e<sup> j(φ<sub>zp</sub>(t<sub>k</sub>) − φ*)</sup> ]</p>
+        <p>wrapped to (−180°, 180°], where a positive error means the pulse arrived late.</p>
+        <figure class="fig"><a class="zoom" href="../assets/img/dbs-scoring.png"><img src="../assets/img/dbs-scoring.png" alt="Two phase circles with the target at the top: a plus or minus 90 degree window covering half the circle, where random pulses score 50%, and the plus or minus 45 degree window used here, where random pulses score 25%" loading="lazy"></a><figcaption>The scoring window. Guo et al. scored STN beta pulses within ±90°, half the cycle, so random pulses score 50%. We used ±45°, where chance is 25%.</figcaption></figure>
+        <ul>
+          <li><strong>A stricter window.</strong> ±45° makes small differences between sampling rates easier to see, and it matches the window Guo et al. used in their simulations. Our percentages aren't comparable with their published ±90° figure.</li>
+          <li><strong>Counting the filter's own cost.</strong> The released pipeline references each run to its own band-pass output, which hides the band-pass group delay, the largest source of error. Scoring against the zero-phase truth counts it, which is why our accuracies are lower than the published ones.</li>
+          <li><strong>Statistics.</strong> Eight targets 45° apart are pooled, and pulses before 2 s are dropped while the filters and estimator settle. Bias is the circular mean of the errors and spread is their circular standard deviation, √(−2 ln <em>R</em>).</li>
+          <li><strong>Held-out reporting.</strong> One phase offset per condition and every threshold are fit on the first half, and only the second half is reported. Confidence intervals come from a block bootstrap over the second half (4 s blocks, 2000 replicates), with the same draw applied to every run so differences between conditions are paired in time.</li>
+        </ul>
+
+        <h3>Verification</h3>
+        <ul>
+          <li><strong>Missing blocks replaced.</strong> The toolbox behind the model's Buffer blocks wasn't available, so they were replaced with an equivalent tapped delay. They feed only an auxiliary estimator and two amplitude monitors, never the NRO path. The re-run matched all 149 log entries from earlier runs, and every phase error agreed with the original evaluation to within 10<sup>−6</sup> degrees.</li>
+          <li><strong>A Python replica of the loop.</strong> Some conditions can't be expressed in the Simulink diagram without rewiring it: pulses between samples, an artifact matched to each pulse's own time, other front ends and causal gating. For those we wrote a sample-by-sample Python replica, with the model's wiring, filter states and initial conditions, checked stage by stage against signals recorded from Simulink. In all 40 runs compared it fires the same pulses as Simulink, with phase differences below 10<sup>−10</sup> rad.</li>
+          <li><strong>One change at a time.</strong> Each condition differs from the next by a single change: the rate, the trigger rule, the front end, the blanking window or the gate.</li>
+        </ul>
+
+        <h3>An exact error budget</h3>
+        <p>To see where the phase error comes from, we split it into one term per stage. It isn't an attribution but an
+        exact split: we take the phase at eight points along the chain, from the zero-phase truth to the trigger, and
+        each term is the difference between two neighbors, so the terms sum to the scored error. Pulse by pulse, the
+        largest residual on Patient 1 was 1.7 × 10<sup>−13</sup> degrees.</p>
+        <p class="formula">e<sub>k</sub> = e<sub>quant</sub> + e<sub>delay</sub> + e<sub>NRO</sub> + e<sub>art</sub> + e<sub>BP250</sub> + e<sub>FE</sub> + e<sub>bandpass</sub></p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Term</th><th>Phase difference it measures</th><th>Found by</th></tr></thead>
+            <tbody>
+              <tr><td>e<sub>bandpass</sub></td><td>Zero-phase truth against the causal band-pass at 4096 Hz on the clean recording</td><td>Prediction from the spectrum</td></tr>
+              <tr><td>e<sub>FE</sub></td><td>That band-pass with and without the anti-alias front end ahead of it</td><td>Prediction from the spectrum</td></tr>
+              <tr><td>e<sub>BP250</sub></td><td>The front-end-filtered 4096 Hz band-pass against the device's own band-pass at its own rate</td><td>Prediction from the spectrum</td></tr>
+              <tr><td>e<sub>art</sub></td><td>The device band-pass on the clean input against the artifact-handled input: the Kalman bridge</td><td>Measurement</td></tr>
+              <tr><td>e<sub>NRO</sub></td><td>The analytic phase of the NRO's input against the NRO's estimate</td><td>Measurement</td></tr>
+              <tr><td>e<sub>delay</sub></td><td>The estimate at the pulse sample against the decision sample: one sample</td><td>Prediction from the sampling grid</td></tr>
+              <tr><td>e<sub>quant</sub></td><td>The estimate at the decision sample against the aim: the trigger rule</td><td>Prediction from the sampling grid</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Five of the seven terms are predicted in advance from the designs and the first half of the recording,
+        before any pulse data. The three filter terms compare two linear paths, so their mean and spread follow from a
+        spectrum-weighted coherence between the paths, using the result for the phase difference of two jointly
+        Gaussian processes. The NRO is nonlinear and the Kalman bridge replaces the signal with its own prediction, so
+        those two terms were measured instead.</p>
+
+        <h2>Results</h2>
+        <p>All results are from the held-out second half of the Patient 1 recording, scored as the percentage of pulses
+        within ±45° of the target, where chance is 25%.</p>
+
+        <h3>250 Hz keeps its accuracy</h3>
+        <p>Before any gating, the sampling rate was not the limit; the band-pass was. With the released 10th-order
+        filter, about 35% of pulses landed within ±45° at both rates. The low-order filter raised that by roughly 30
+        points, to 65.4% at 4096 Hz and 62.6% at 250 Hz with the nearest rule. Firing one sample early (predict,
+        63.4%) or between samples (scheduled, 64.6%) brought 250 Hz to within one to two points of the lab rate.</p>
+        <figure class="fig"><a class="zoom" href="../assets/img/dbs-accuracy.png"><img src="../assets/img/dbs-accuracy.png" alt="Bar chart of the percentage of pulses within 45 degrees for 4096 Hz nearest and 250 Hz nearest, predict and scheduled. The released band-pass sits near 35% everywhere; the low-order band-pass reaches 62.6 to 65.4% without the artifact and 60.0 to 65.2% with it; chance is 25%." loading="lazy"></a><figcaption>Accuracy before gating, from the report's results table. Red bars add the recorded stimulation artifact: at 4096 Hz with the model's 12 ms blanking window, and at 250 Hz with the Percept-style front end and a 16 ms window.</figcaption></figure>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Band-pass</th><th>Artifact</th><th>4096 Hz, nearest</th><th>250 Hz, nearest</th><th>250 Hz, predict</th><th>250 Hz, scheduled</th></tr></thead>
+            <tbody>
+              <tr><td>Released, 10th-order</td><td>none</td><td>35.0%</td><td>34.7%</td><td>34.6%</td><td>34.9%</td></tr>
+              <tr><td>Low-order, 4th-order</td><td>none</td><td>65.4%</td><td>62.6%</td><td>63.4%</td><td>64.6%</td></tr>
+              <tr><td>Low-order, 4th-order</td><td>recorded</td><td>65.2%</td><td>–</td><td>60.0%</td><td>60.4%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="font-size:14px;color:var(--ink-3);margin-top:-18px">With the artifact, the 4096 Hz loop uses a 12 ms blanking window and the 250 Hz loop uses the Percept-style front end with a 16 ms window, which was run with the predict and scheduled rules.</p>
+
+        <h3>Amplitude gating lifts accuracy above 90%</h3>
+        <p>Firing only on strong beta cycles raised every configuration from about 60–65% to above 90%. At 250 Hz the
+        causal gate reached 92.3% with the predict rule and 92.5% with scheduled pulses, and 90.0% and 90.7% with the
+        stimulation artifact on. At 4096 Hz it reached 95.4%.</p>
+        <figure class="fig"><a class="zoom" href="../assets/img/dbs-report-fig2a.png"><img src="../assets/img/dbs-report-fig2a.png" alt="Report bar chart for Patient 1 in six configurations (4096 Hz with and without the artifact, 250 Hz predict and scheduled with and without the artifact): ungated accuracy of 59.6 to 65.4%, oracle-gated 85.6 to 90.8%, and causal-gated 90.0 to 95.4%, with pulse rates dropping from about 20 to about 2.9 per second" loading="lazy" style="background:#fff"></a><figcaption>From the report: Patient 1 accuracy ungated, with the oracle gate applied after the fact, and with the causal gate running in the loop. The numbers under each group are the pulse rate before and after causal gating.</figcaption></figure>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Configuration</th><th>Ungated</th><th>Oracle gate (post hoc)</th><th>Causal gate (in loop)</th><th>Pulses per second</th></tr></thead>
+            <tbody>
+              <tr><td>4096 Hz</td><td>65.4%</td><td>90.8%</td><td><strong>95.4%</strong></td><td>21.8 → 2.9</td></tr>
+              <tr><td>4096 Hz, artifact</td><td>65.2%</td><td>90.7%</td><td><strong>95.2%</strong></td><td>21.7 → 2.9</td></tr>
+              <tr><td>250 Hz, predict</td><td>65.0%</td><td>88.2%</td><td><strong>92.3%</strong></td><td>20.3 → 2.8</td></tr>
+              <tr><td>250 Hz, predict, artifact</td><td>60.4%</td><td>85.6%</td><td><strong>90.0%</strong></td><td>20.1 → 2.8</td></tr>
+              <tr><td>250 Hz, scheduled</td><td>65.4%</td><td>90.4%</td><td><strong>92.5%</strong></td><td>19.6 → 2.9</td></tr>
+              <tr><td>250 Hz, scheduled, artifact</td><td>59.6%</td><td>85.9%</td><td><strong>90.7%</strong></td><td>19.7 → 2.9</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note" style="font-size:14px;color:var(--ink-3);margin-top:-18px">At 250 Hz these runs use the Percept-style front end, with a 16 ms blanking window when the artifact is on. The ungated values come from the same set of runs as the gated ones, separate from the table above, so they differ from it by up to 1.6 points.</p>
+        <ul>
+          <li><strong>The causal gate matched the oracle.</strong> Applied after the fact at 4096 Hz, the gate an implant could actually run scored 91.1%, against 90.8% for the oracle upper bound.</li>
+          <li><strong>In the loop it did better still.</strong> Running the causal gate inside the loop raised accuracy to 95.4%, because a skipped pulse also skips its artifact and blanking window.</li>
+          <li><strong>The trade-off is the pulse rate.</strong> Gating cuts it about sevenfold, from 19.6–21.8 to 2.8–2.9 pulses per second, because the loop fires only on strong beta cycles.</li>
+        </ul>
+
+        <h3>A second patient</h3>
+        <p>On the second patient, from the OpenNeuro ds004998 dataset, the causal gate also raised accuracy in all six
+        configurations, by 6 to 11 points.</p>
+
+        <h2>Why it matters</h2>
+        <p>Phase-locked stimulation has so far been tested only with external lab equipment that samples at 1 to 4 kHz.
+        This project shows that the sampling rate of a commercial implant is not what limits it. With a short-delay
+        band-pass, trigger rules built for a coarse sampling grid, a front end matched to the blanking window and an
+        amplitude gate the device can compute itself, 90 to 92% of pulses at 250 Hz landed within ±45° of the target,
+        with or without the stimulation artifact.</p>
+        <p>The clearest finding was where phase error comes from. A causal filter's group delay turns every bit of
+        frequency drift into a timing error, so shortening the band-pass delay from 265 to 79 ms mattered far more
+        than going from 4096 Hz to 250 Hz.</p>
+      </article>
+      <aside class="aside">
+        <div class="aside-block"><h4>Tools</h4><ul class="chips light-chips"><li>MATLAB</li><li>Simulink</li><li>Python</li><li>NumPy</li><li>SciPy</li><li>pandas</li><li>Numba</li><li>MNE-Python</li></ul></div>
+        <div class="aside-block"><h4>Signal chain</h4><ul class="plain"><li>2 × first-order 100 Hz anti-alias</li><li>250 Hz sampling</li><li>Kalman AR(2) artifact bridge</li><li>4th-order Chebyshev I band-pass</li><li>NRO phase and amplitude</li><li>Causal amplitude gate</li></ul></div>
+        <div class="aside-block"><h4>Data</h4><ul class="plain"><li>STN local field potentials</li><li>2 patients · 3 hemispheres</li><li>Off medication, off stimulation</li><li>Tuned on the first half, scored on the second</li></ul></div>
+        <div class="aside-block"><h4>Scoring</h4><ul class="plain"><li>±45° of the target · chance 25%</li><li>8 target phases, pooled</li><li>Zero-phase truth at 4096 Hz</li><li>Block bootstrap · 2000 replicates</li></ul></div>
+        <div class="aside-block"><h4>Built on</h4><ul class="plain"><li><a href="https://doi.org/10.1016/j.brs.2025.09.002">Guo et al. 2025, Brain Stimulation</a></li><li><a href="https://doi.org/10.18112/openneuro.ds004998.v1.2.2">OpenNeuro ds004998</a></li></ul></div>
+      </aside>
+    </div>
+  </section>
+
+  <div id="pager"></div>
+  <div id="site-footer"></div>
+  <script src="../site.js"></script>
+</body>
+</html>
