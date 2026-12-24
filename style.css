@@ -321,16 +321,17 @@ section { padding: 110px 0; position: relative; }
 .tl .readmore { font: 600 13px/1 var(--mono); display: inline-block; margin-top: 10px; }
 .tl .readmore:hover { text-decoration: underline; }
 .tl .chips { margin-top: 12px; }
-.tl > li.has-photo { display: flow-root; }
-.tl-photo {
-  float: right; width: 210px; margin: 4px 0 14px 28px; border: 1.5px solid var(--ink); border-radius: 6px;
-  box-shadow: 4px 4px 0 var(--ink); background: var(--paper-hi); aspect-ratio: 3 / 2; object-fit: cover;
+/* company / school logo as the node */
+.tl .dot.logo {
+  display: flex; align-items: center; justify-content: center;
+  width: 112px; height: 64px; left: -56px; top: -6px; border-radius: 12px; padding: 7px 8px;
+  background: #fff; box-shadow: 3px 3px 0 var(--ink);
 }
-.tl-photo.wide { aspect-ratio: auto; }
-.tl-photo.logo { width: 120px; aspect-ratio: auto; border: 0; box-shadow: none; background: none; object-fit: contain; }
-.axon-note {
-  font: 600 22px/1.2 var(--hand); color: var(--spike); margin: -12px 0 34px; transform: rotate(-1.5deg);
-}
+.tl .dot.logo img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; }
+.tl > li.fired .dot.logo { background: #fff; border-color: var(--spike); box-shadow: 3px 3px 0 var(--spike); }
+.tl > li { padding-left: 84px; }
+.tl > li:has(.dot.logo) { min-height: 64px; }
+.tl > li:not(:last-child):has(.dot.logo)::before { top: 64px; }
 
 /* ---------- Off the clock (polaroids) ---------- */
 .beyond { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; padding-top: 10px; }
@@ -607,13 +608,14 @@ section { padding: 110px 0; position: relative; }
   .contact-cols > div + div { padding-left: 0; border-left: 0; border-top: 1px solid #3a322b; }
   .beyond { gap: 44px; padding: 10px 6px 0; }
   .hero .about-cols { grid-template-columns: minmax(0, 1fr); gap: 32px; margin-top: 40px; padding-top: 28px; }
-  .tl-photo { float: none; display: block; width: min(100%, 320px); margin: 0 0 12px; }
-  .tl-photo.logo { width: 90px; }
+  .tl .dot.logo { width: 64px; height: 40px; left: -32px; top: 0; padding: 4px 5px; border-radius: 8px; box-shadow: 2px 2px 0 var(--ink); }
+  .tl > li, .tl > li:has(.dot.logo) { padding-left: 44px; }
+  .tl > li:not(:last-child):has(.dot.logo)::before { top: 46px; }
   .card h3 { font-size: 26px; }
   .pager { grid-template-columns: 1fr; }
   .pager a + a { border-left: 0; border-top: 1.5px solid var(--ink); }
-  .tl { margin-left: 20px; }
-  .tl > li { padding-left: 38px; }
+  .tl { margin-left: 34px; }
+  .tl > li { padding-left: 44px; }
   .tl .dot { width: 40px; height: 40px; left: -21px; }
   .tl > li:not(:last-child)::before { top: 50px; left: -8px; width: 14px; }
   .tl h4 { font-size: 23px; }
